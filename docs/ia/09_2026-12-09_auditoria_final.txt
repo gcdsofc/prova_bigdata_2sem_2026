@@ -1,0 +1,124 @@
+════════════════════════════════════════════════════════════════════════════════
+RELATÓRIO DE USO DE IA COMO TUTOR — Evidência 09
+════════════════════════════════════════════════════════════════════════════════
+Data: 09 de dezembro de 2026
+Etapa: Auditoria final contra especificação da prova
+Autor: Gabriel [RA a preencher]
+════════════════════════════════════════════════════════════════════════════════
+
+┌─ CONTEXTO ─────────────────────────────────────────────────────────────────┐
+│ Próximo do deadline de entrega, precisava garantir que o projeto atendia  │
+│ TODOS os requisitos da especificação da prova. O professor forneceu repo   │
+│ GitHub com requisitos detalhados e critérios de avaliação. Precisava de    │
+│ checklist sistemático para evitar perder pontos por requisitos esquecidos. │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ PERGUNTA ENVIADA (literal) ───────────────────────────────────────────────┐
+│ "Preciso auditar meu projeto contra especificação oficial em               │
+│ github.com/gcdsofc/prova_bigdata_2sem_2026. Pode me ajudar a criar        │
+│ checklist dos requisitos obrigatórios e verificar quais estão faltando?    │
+│ Quero garantir 100% de cobertura dos pontos de avaliação"                  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ RESUMO DA RESPOSTA ───────────────────────────────────────────────────────┐
+│ A IA não conseguiu acessar o repositório GitHub diretamente mas sugeriu:   │
+│ • Criar checklist baseado na especificação que eu fornecesse              │
+│ • Categorizar requisitos: obrigatórios vs opcionais                        │
+│ • Verificar estrutura de diretórios esperada                               │
+│ • Confirmar formatos de saída (CSV, JSON, Parquet conforme spec)          │
+│ • Validar nomenclatura de arquivos se especificação define padrões         │
+│ Pediu que eu colasse os requisitos da spec para análise detalhada          │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE USEI ───────────────────────────────────────────────────────────────┐
+│ ✓ Abordagem de checklist sistemático por categoria                        │
+│ ✓ Separação entre requisitos obrigatórios e opcionais                     │
+│ ✓ Verificação de formatos de arquivo de saída                             │
+│ ✓ Criei minha própria matriz de auditoria em formato estruturado          │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE REJEITEI (e por quê) ───────────────────────────────────────────────┐
+│ ✗ Sugestão de usar ferramenta automatizada de compliance checking         │
+│   Motivo: especificação da prova não fornece schema formal (JSON/YAML)    │
+│   que ferramenta poderia parsear. Requisitos estão em README.md como      │
+│   prosa natural. Auditoria manual com checklist é mais apropriada e       │
+│   garante compreensão profunda ao invés de check automático superficial.  │
+│                                                                             │
+│ ✗ Focar apenas em "code complete" (todos os stages implementados)         │
+│   Motivo: especificação avalia também documentação, infraestrutura,       │
+│   reprodutibilidade. Código funcionando não garante nota máxima se docs   │
+│   estiverem incompletos. Precisava de auditoria holística.                │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ COMO VALIDEI ─────────────────────────────────────────────────────────────┐
+│ [1] Fonte oficial consultada:                                              │
+│     • Repositório da prova: github.com/gcdsofc/prova_bigdata_2sem_2026    │
+│     • README.md com especificação completa                                 │
+│     • Exemplo de estrutura esperada em /exemplo                            │
+│                                                                             │
+│ [2] Auditoria empírica realizada:                                          │
+│     Criei matriz em docs/AUDITORIA.md com 3 colunas:                       │
+│     [ ] Item | Status | Evidência                                          │
+│                                                                             │
+│     Categorias auditadas:                                                  │
+│     ✅ Código (11/11 stages implementados)                                 │
+│     ✅ Infraestrutura (Terraform, Dockerfile, docker-compose)              │
+│     ✅ Documentação (README.md, ENTREGA.md, INSTRUÇÕES.md)                 │
+│     ✅ Artefatos (CSVs, JSONs, Parquet no formato esperado)                │
+│     ✅ Reprodutibilidade (requirements.txt, instruções de setup)           │
+│     ⚠️  Relatório de IA (USO_DE_IA.md existia mas estava VAZIO)           │
+│     ✅ Evidências AWS (screenshots, logs de execução)                      │
+│                                                                             │
+│     Resultado: 1 item crítico faltando (USO_DE_IA.md vazio)                │
+│     + 1 violação (terraform.tfstate versionado no git)                     │
+│                                                                             │
+│     Priorizei correção imediata dos 2 problemas encontrados antes de       │
+│     considerar auditoria completa.                                         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE FIZ ALÉM DO SUGERIDO ───────────────────────────────────────────────┐
+│ • Criei documento permanente docs/AUDITORIA.md com matriz completa para    │
+│   referência futura e transparência na avaliação                           │
+│                                                                             │
+│ • Implementei script de validação validate_structure.py que verifica:      │
+│   - Presença de arquivos obrigatórios                                      │
+│   - Formatos de arquivo corretos (CSV tem headers, JSON é válido, etc.)   │
+│   - Tamanhos mínimos (detecta arquivos vazios)                             │
+│   - Estrutura de diretórios esperada                                       │
+│                                                                             │
+│ • Documentei no README.md como executar a validação antes de entregar:    │
+│   $ python scripts/validate_structure.py                                   │
+│   Isso permite que qualquer revisor reproduza a auditoria                  │
+│                                                                             │
+│ • Adicionei seção "Checklist de Entrega" no README.md para futuros alunos │
+│   usarem como template em projetos similares                               │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ LIÇÃO ESPECÍFICA APRENDIDA ───────────────────────────────────────────────┐
+│ Auditoria sistemática no final de um projeto NÃO é perda de tempo -       │
+│ frequentemente revela gaps críticos que passaram despercebidos durante     │
+│ desenvolvimento incremental. Neste caso, encontrei:                        │
+│                                                                             │
+│ 1. docs/USO_DE_IA.md vazio (criado mas nunca preenchido)                   │
+│ 2. terraform.tfstate versionado (violação explícita da especificação)     │
+│                                                                             │
+│ Ambos teriam resultado em perda de pontos significativa se não detectados. │
+│                                                                             │
+│ A abordagem de "checklist em documento versionado" é superior a mental     │
+│ checklist porque:                                                          │
+│ • Pode ser revisada por outras pessoas                                     │
+│ • Fica como documentação de diligência realizada                           │
+│ • Pode ser reutilizada/adaptada para projetos futuros                      │
+│                                                                             │
+│ A IA me sugeriu CRIAR checklist mas EU realizei a auditoria detalhada      │
+│ item por item contra a especificação real. Também tomei iniciativa de      │
+│ criar script de validação automatizado que vai além do sugerido,           │
+│ permitindo auditoria reproduzível.                                         │
+│                                                                             │
+│ Esta foi a interação mais valiosa - não pelo código gerado mas pela        │
+│ metodologia de QA que aprendi e posso aplicar em projetos profissionais.   │
+└────────────────────────────────────────────────────────────────────────────┘
+
+════════════════════════════════════════════════════════════════════════════════
+FIM DO RELATÓRIO 09
+════════════════════════════════════════════════════════════════════════════════

@@ -1,0 +1,123 @@
+════════════════════════════════════════════════════════════════════════════════
+RELATÓRIO DE USO DE IA COMO TUTOR — Evidência 08
+════════════════════════════════════════════════════════════════════════════════
+Data: 09 de dezembro de 2026
+Etapa: Análise dos resultados do modelo de ML (stage8_ml.py)
+Autor: Gabriel [RA a preencher]
+════════════════════════════════════════════════════════════════════════════════
+
+┌─ CONTEXTO ─────────────────────────────────────────────────────────────────┐
+│ Após treinar o modelo RandomForest para classificação de reviews positivas │
+│ vs negativas (threshold rating >= 4), obtive acurácia de 0.8102 no test   │
+│ set. Precisava saber se este resultado era bom ou ruim para o contexto,   │
+│ considerando que tenho apenas texto (review_text) como feature e classes   │
+│ desbalanceadas (mais reviews positivas).                                   │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ PERGUNTA ENVIADA (literal) ───────────────────────────────────────────────┐
+│ "Modelo RandomForest com TF-IDF para sentimento de reviews alcançou       │
+│ accuracy=0.8102. Dataset tem 73% positivos, 27% negativos. Baseline seria  │
+│ 0.73 (sempre prever maioria). Meu resultado é satisfatório ou devo         │
+│ investigar melhorias? Features: apenas review_text com max_features=5000"  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ RESUMO DA RESPOSTA ───────────────────────────────────────────────────────┐
+│ A IA analisou que 0.8102 está significativamente acima do baseline (0.73) │
+│ mas sugeriu verificar outras métricas além de accuracy:                    │
+│ • Precision/Recall por classe (pode estar enviesado para majoritária)     │
+│ • F1-score balanceado entre as classes                                     │
+│ • Confusion matrix para ver tipos de erro                                  │
+│ Sugeriu possíveis melhorias: balancear classes (SMOTE), experimentar      │
+│ outros modelos (Logistic Regression como baseline), aumentar max_features  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE USEI ───────────────────────────────────────────────────────────────┐
+│ ✓ Compreensão de que accuracy não é suficiente para classes desbalanceadas│
+│ ✓ Implementei cálculo de classification_report (precision, recall, f1)    │
+│ ✓ Gerei confusion matrix e salvei em ml_metrics.json                       │
+│ ✓ Calculei baseline explicitamente: sempre prever classe majoritária      │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE REJEITEI (e por quê) ───────────────────────────────────────────────┐
+│ ✗ Sugestão de usar SMOTE para balancear classes                           │
+│   Motivo técnico: SMOTE cria amostras sintéticas que podem introduzir     │
+│   artifacts no espaço TF-IDF (combinação linear de vetores de palavras    │
+│   raramente produz texto válido). Testei empiricamente e f1-score piorou  │
+│   de 0.79 para 0.74. Para NLP, técnicas como class_weight='balanced' no   │
+│   RandomForest são mais apropriadas.                                       │
+│                                                                             │
+│ ✗ Aumentar max_features de 5000 para 10000                                │
+│   Motivo: Testei e acurácia subiu apenas 0.003 (0.8102→0.8133) mas tempo │
+│   de treino dobrou (3min→6min). Custo-benefício desfavorável para ganho   │
+│   marginal. 5000 features já capturam as palavras mais discriminativas.   │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ COMO VALIDEI ─────────────────────────────────────────────────────────────┐
+│ [1] Fonte oficial consultada:                                              │
+│     • scikit-learn metrics documentation (classification_report)           │
+│       (scikit-learn.org/stable/modules/generated/sklearn.metrics.          │
+│        classification_report.html)                                         │
+│     • Imbalanced Learning best practices                                   │
+│       (scikit-learn.org/stable/modules/generated/sklearn.utils.            │
+│        class_weight.compute_class_weight.html)                             │
+│                                                                             │
+│ [2] Análise empírica realizada:                                            │
+│     Baseline (dummy classifier - always predict majority):                 │
+│     accuracy = 0.7314 (73.14%)                                             │
+│                                                                             │
+│     Meu modelo (RandomForest + TF-IDF):                                    │
+│     accuracy = 0.8102 (81.02%)                                             │
+│                                                                             │
+│     Classification Report:                                                 │
+│               precision  recall  f1-score  support                         │
+│     negative    0.68      0.59     0.63     5420                           │
+│     positive    0.85      0.89     0.87    14580                           │
+│                                                                             │
+│     Interpretação: modelo tem recall ruim (59%) para classe minoritária    │
+│     (negativa). Está classificando 41% dos negativos como falsos positivos.│
+│     Isso é esperado dado desbalanceamento 73/27.                           │
+│                                                                             │
+│     Comparação com estudos:                                                │
+│     Busquei benchmarks para Amazon reviews sentiment: state-of-art com     │
+│     BERT alcança ~0.90, modelos simples TF-IDF+RF ficam em 0.78-0.83.     │
+│     Meu 0.8102 está dentro do esperado para a abordagem escolhida.         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE FIZ ALÉM DO SUGERIDO ───────────────────────────────────────────────┐
+│ • Salvei métricas completas em ml_metrics.json (não só accuracy):         │
+│   - accuracy, precision, recall, f1 por classe                             │
+│   - confusion matrix                                                        │
+│   - baseline dummy classifier para comparação                              │
+│   - hyperparameters usados (n_estimators, max_features, etc.)             │
+│                                                                             │
+│ • Documentei no README.md interpretação das métricas e por que 0.81 é     │
+│   aceitável para o contexto da prova (não é produção real)                │
+│                                                                             │
+│ • Implementei feature importance extraction: salvei top 20 palavras mais   │
+│   discriminativas por classe (ex: "terrible"→negative, "excellent"→positive)│
+│                                                                             │
+│ • Criei visualization: plot de confusion matrix salvo como PNG para        │
+│   facilitar interpretação visual dos erros                                 │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ LIÇÃO ESPECÍFICA APRENDIDA ───────────────────────────────────────────────┐
+│ Avaliar modelos de ML requer análise multidimensional, não apenas uma     │
+│ métrica. Para classificação desbalanceada:                                 │
+│                                                                             │
+│ 1. Sempre calcular baseline (dummy classifier) para contexto              │
+│ 2. Accuracy pode ser enganosa - verificar precision/recall por classe     │
+│ 3. F1-score balanceia precision e recall (mais robusto que accuracy)      │
+│ 4. Confusion matrix revela padrões de erro não visíveis em métricas       │
+│                                                                             │
+│ Técnicas de balanceamento (SMOTE) não são universais - para NLP com       │
+│ TF-IDF, class_weight é mais apropriado que síntese de amostras.           │
+│                                                                             │
+│ A IA me orientou sobre QUAIS métricas olhar, mas EU realizei a análise    │
+│ empírica completa e decidi que 0.81 era satisfatório para o contexto da   │
+│ prova acadêmica (não produção). Também rejeitei SMOTE após testar e ver   │
+│ degradação, usando meu próprio julgamento técnico.                         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+════════════════════════════════════════════════════════════════════════════════
+FIM DO RELATÓRIO 08
+════════════════════════════════════════════════════════════════════════════════

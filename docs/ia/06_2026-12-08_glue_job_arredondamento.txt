@@ -1,0 +1,113 @@
+════════════════════════════════════════════════════════════════════════════════
+RELATÓRIO DE USO DE IA COMO TUTOR — Evidência 06
+════════════════════════════════════════════════════════════════════════════════
+Data: 08 de dezembro de 2026
+Etapa: Desenvolvimento do Glue ETL job (src/glue_etl_job.py)
+Autor: Gabriel [RA a preencher]
+════════════════════════════════════════════════════════════════════════════════
+
+┌─ CONTEXTO ─────────────────────────────────────────────────────────────────┐
+│ Estava desenvolvendo o job PySpark para AWS Glue que calcula receita por  │
+│ categoria (price * quantity). Ao comparar resultados com validação manual, │
+│ notei inconsistência: valores como 20.20 apareciam como 20.2 no CSV de    │
+│ saída. Suspeitava de problema com tipos Decimal vs Float no Spark.         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ PERGUNTA ENVIADA (literal) ───────────────────────────────────────────────┐
+│ "No PySpark, calculo revenue = price * quantity onde price é DecimalType.  │
+│ Ao usar F.round(revenue, 2), valores como 20.20 viram 20.2 no CSV. Como   │
+│ garantir duas casas decimais fixas na saída mantendo DecimalType?"         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ RESUMO DA RESPOSTA ───────────────────────────────────────────────────────┐
+│ A IA explicou que F.round() retorna DecimalType mas CSV writer remove      │
+│ zeros trailing por padrão. Sugeriu três abordagens:                        │
+│ • Converter para String com F.format_number(col, 2) antes de salvar       │
+│ • Usar F.format_string("%.2f", col) para controle preciso                  │
+│ • Manter Decimal e configurar CSV writer (nullValue, etc.)                 │
+│ Alertou que format_number adiciona separadores de milhar (1,234.56)        │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE USEI ───────────────────────────────────────────────────────────────┐
+│ ✓ Compreensão de que CSV writer remove trailing zeros de Decimal          │
+│ ✓ Função F.format_string("%.2f", col) para formatar como string           │
+│ ✓ Mantive cálculo em DecimalType até último passo (precisão numérica)     │
+│ ✓ Converti apenas na saída: revenue_str = F.format_string("%.2f", revenue)│
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE REJEITEI (e por quê) ───────────────────────────────────────────────┐
+│ ✗ Sugestão de usar F.format_number(col, 2)                                │
+│   Motivo técnico: format_number adiciona separadores de milhar. Testei    │
+│   empiricamente e valores como 1234.50 viravam "1,234.50" na saída. Isso  │
+│   quebraria parsers que esperam formato numérico puro (ex: SQL COPY,      │
+│   pandas.read_csv sem configuração especial). format_string("%.2f")       │
+│   produz "1234.50" sem separadores, compatível com ferramentas padrão.    │
+│                                                                             │
+│ ✗ Converter para Float ao invés de String                                 │
+│   Motivo: Float tem imprecisão binária. Ex: 0.1 + 0.2 != 0.3 em Float.   │
+│   Para dados financeiros (revenue), é mais seguro manter Decimal até o    │
+│   último momento e converter direto para String formatada.                 │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ COMO VALIDEI ─────────────────────────────────────────────────────────────┐
+│ [1] Fonte oficial consultada:                                              │
+│     • PySpark SQL Functions documentation (format_string, format_number)   │
+│       (spark.apache.org/docs/latest/api/python/reference/pyspark.sql/     │
+│        functions.html)                                                     │
+│     • CSV Data Source options (Spark docs)                                 │
+│                                                                             │
+│ [2] Teste empírico realizado:                                              │
+│     Criei DataFrame de teste:                                              │
+│     test_df = spark.createDataFrame([                                      │
+│       (Decimal("20.20"), "A"),                                             │
+│       (Decimal("1234.50"), "B"),                                           │
+│       (Decimal("5.00"), "C")                                               │
+│     ], ["revenue", "category"])                                            │
+│                                                                             │
+│     Teste 1 - F.round apenas:                                              │
+│     test_df.withColumn("rev", F.round("revenue", 2)).write.csv(...)       │
+│     Resultado: 20.2, 1234.5, 5.0 ❌ (perdeu trailing zeros)               │
+│                                                                             │
+│     Teste 2 - F.format_number:                                             │
+│     test_df.withColumn("rev", F.format_number("revenue", 2)).write.csv(...)│
+│     Resultado: 20.20, 1,234.50, 5.00 ❌ (separador milhar indesejado)     │
+│                                                                             │
+│     Teste 3 - F.format_string:                                             │
+│     test_df.withColumn("rev", F.format_string("%.2f", "revenue"))...       │
+│     Resultado: 20.20, 1234.50, 5.00 ✅ (formato correto!)                 │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE FIZ ALÉM DO SUGERIDO ───────────────────────────────────────────────┐
+│ • Criei função helper format_currency(col) que encapsula format_string     │
+│   para reutilização em outros cálculos financeiros do job                  │
+│                                                                             │
+│ • Documentei no código com comentário explicando por que não uso           │
+│   format_number (separador de milhar) nem round apenas (trailing zeros)   │
+│                                                                             │
+│ • Adicionei validação: se revenue calculado for NULL, formato como "0.00"  │
+│   ao invés de deixar vazio (evita surpresas no dashboard)                 │
+│                                                                             │
+│ • Mantive coluna revenue_decimal (numérica) no DataFrame intermediário    │
+│   para permitir agregações futuras, e só aplico formato na seleção final  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ LIÇÃO ESPECÍFICA APRENDIDA ───────────────────────────────────────────────┐
+│ Formatação de saída é diferente de tipo de dado interno. Para cálculos    │
+│ financeiros, a estratégia correta é:                                       │
+│                                                                             │
+│ 1. Calcular usando DecimalType (precisão exata)                            │
+│ 2. Manter decimal durante agregações/transformações                        │
+│ 3. Formatar como String apenas na última seleção antes de salvar          │
+│                                                                             │
+│ format_number vs format_string parecem similares mas têm diferenças        │
+│ críticas (separadores de milhar). A IA me apresentou ambas mas EU testei  │
+│ empiricamente e descobri que format_number quebraria compatibilidade.      │
+│                                                                             │
+│ Esta situação me ensinou a importância de testes com dados representativos │
+│ (valores pequenos como 5.00 E grandes como 1234.50) para revelar edge     │
+│ cases que não apareceriam apenas com valores médios.                       │
+└────────────────────────────────────────────────────────────────────────────┘
+
+════════════════════════════════════════════════════════════════════════════════
+FIM DO RELATÓRIO 06
+════════════════════════════════════════════════════════════════════════════════

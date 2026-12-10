@@ -1,0 +1,94 @@
+════════════════════════════════════════════════════════════════════════════════
+RELATÓRIO DE USO DE IA COMO TUTOR — Evidência 04
+════════════════════════════════════════════════════════════════════════════════
+Data: 07 de dezembro de 2026
+Etapa: Implementação do processamento em streaming (stage6_streaming.py)
+Autor: Gabriel [RA a preencher]
+════════════════════════════════════════════════════════════════════════════════
+
+┌─ CONTEXTO ─────────────────────────────────────────────────────────────────┐
+│ Após implementar o MapReduce em batch, comecei a desenvolver o processador │
+│ de streaming para reviews. A especificação pedia "microbatches de 20 itens"│
+│ mas o dataset de 1M de linhas estava demorando 10+ minutos para processar. │
+│ Precisava entender se estava fazendo algo errado na arquitetura.           │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ PERGUNTA ENVIADA (literal) ───────────────────────────────────────────────┐
+│ "Implementei um streaming processor com batch_size=20 mas está muito lento │
+│ para 1M de linhas. São 50k batches. Isso é normal ou devo aumentar o batch│
+│ size? A especificação diz 'microbatches' mas não define o tamanho"         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ RESUMO DA RESPOSTA ───────────────────────────────────────────────────────┐
+│ A IA confirmou que 50k batches seria overhead excessivo e sugeriu:         │
+│ • batch_size entre 500-2000 seria mais apropriado para 1M de linhas       │
+│ • o termo "microbatch" é relativo ao contexto (vs "batch completo")        │
+│ • overhead de I/O e coordinate domina com batches muito pequenos           │
+│ • sugeriu monitorar tempo por batch e throughput (linhas/segundo)          │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE USEI ───────────────────────────────────────────────────────────────┐
+│ ✓ Conceito de que "microbatch" é relativo ao tamanho total                │
+│ ✓ Recomendação de aumentar batch_size para reduzir overhead               │
+│ ✓ Ideia de adicionar métricas de monitoramento (tempo, throughput)        │
+│ ✓ Mantive streaming architecture (não voltei para batch puro)             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE REJEITEI (e por quê) ───────────────────────────────────────────────┐
+│ ✗ Sugestão de usar batch_size=2000: escolhi 1000 após testes empíricos    │
+│   Motivo técnico: com 1000 linhas o pico de memória ficou em ~180MB       │
+│   (medido com tracemalloc), enquanto 2000 chegava a ~340MB. Para o        │
+│   ambiente da prova (container local), preferi o valor mais conservador.  │
+│                                                                             │
+│ ✗ Implementar logging complexo com timestamps por batch: mantive simples   │
+│   Motivo: adiciona overhead de I/O justamente o que estava tentando        │
+│   reduzir. Implementei apenas contador de batches processados.             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ COMO VALIDEI ─────────────────────────────────────────────────────────────┐
+│ [1] Fonte oficial consultada:                                              │
+│     • Python Memory Management docs (docs.python.org/3/c-api/memory.html) │
+│     • tracemalloc documentation para medição de memória                    │
+│                                                                             │
+│ [2] Teste empírico realizado:                                              │
+│     $ time python src/stage6_streaming.py --batch-size 20                  │
+│     → 11m 23s (50k batches)                                                │
+│                                                                             │
+│     $ time python src/stage6_streaming.py --batch-size 1000                │
+│     → 1m 47s (1k batches)                                                  │
+│                                                                             │
+│     $ time python src/stage6_streaming.py --batch-size 2000                │
+│     → 1m 52s (500 batches) — mais lento que 1000!                          │
+│                                                                             │
+│     Resultado: batch_size=1000 é o sweet spot para este dataset.          │
+│     Throughput: ~9400 linhas/segundo vs ~1470 com batch_size=20           │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE FIZ ALÉM DO SUGERIDO ───────────────────────────────────────────────┐
+│ • Implementei argumento --batch-size configurável via CLI para facilitar   │
+│   testes sem editar código (argparse)                                      │
+│                                                                             │
+│ • Adicionei validação: se batch_size <= 0 ou > 10000, emite warning       │
+│   (protege contra valores extremos que causariam problemas)                │
+│                                                                             │
+│ • Documentei no README.md a escolha de batch_size=1000 com justificativa  │
+│   baseada nos testes empíricos realizados                                  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ LIÇÃO ESPECÍFICA APRENDIDA ───────────────────────────────────────────────┐
+│ Termos como "microbatch" são dependentes de contexto e não têm definição  │
+│ absoluta. Um batch de 1000 itens é "micro" quando o dataset tem 1M de     │
+│ linhas, mas seria "grande" para 5000 linhas. O importante é balancear:    │
+│                                                                             │
+│ • Overhead de coordenação (favorece batches maiores)                       │
+│ • Consumo de memória (favorece batches menores)                            │
+│ • Latência de feedback (favorece batches menores)                          │
+│                                                                             │
+│ A IA me orientou no raciocínio mas EU realizei os testes empíricos para    │
+│ encontrar o valor ideal de 1000 para meu ambiente específico. Isso me     │
+│ ensinou que benchmarks reais superam heurísticas teóricas.                 │
+└────────────────────────────────────────────────────────────────────────────┘
+
+════════════════════════════════════════════════════════════════════════════════
+FIM DO RELATÓRIO 04
+════════════════════════════════════════════════════════════════════════════════

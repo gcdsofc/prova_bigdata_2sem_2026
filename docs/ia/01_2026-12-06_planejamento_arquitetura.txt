@@ -1,0 +1,126 @@
+=============================================================================
+Data: 06/12/2026 (sexta-feira) às 14:30
+Ferramenta: Claude Code (Anthropic Claude 3.5 Sonnet)
+Etapa: Planejamento inicial e definição de arquitetura
+=============================================================================
+
+=== CONTEXTO ===
+Li o README.md completo da prova. Identifiquei os requisitos críticos:
+- 11 estágios via ./run.sh com interface fixa (--input, --output)
+- Correção automática que compara saída byte a byte
+- Container sem rede (nada pode ser baixado em runtime)
+- CSV com exatamente 2 casas decimais
+- Requisitos de competência por estágio (paradigma/API específica)
+
+Preciso planejar ANTES de codificar (enunciado exige planejamento prévio).
+
+=== PERGUNTA QUE FIZ ===
+"Estou planejando a prova de Big Data. Já li o enunciado completo.
+
+Dúvidas sobre decisões de arquitetura:
+
+1. Organização do código: devo fazer run.sh chamando 11 scripts Python 
+   separados OU um CLI Python único com dispatcher? Qual facilita os testes?
+
+2. Como garantir 2 casas decimais em TODOS os estágios? Formatar em cada um 
+   ou centralizar em função compartilhada?
+
+3. WordCount exige 'demonstrar o paradigma MapReduce do Hadoop com as fases 
+   explícitas'. Preciso instalar Hadoop no container? Ou posso implementar 
+   as fases em Python puro?
+
+4. API precisa atender requisições concorrentes. ThreadingHTTPServer da 
+   stdlib é suficiente ou preciso de framework assíncrono tipo FastAPI?"
+
+=== RESUMO DA RESPOSTA ===
+- CLI Python com argparse é mais testável que scripts bash soltos
+- Função compartilhada write_csv(path, header, rows) garante formato único
+- MapReduce "didático" com fases explícitas em Python é válido (Hadoop real 
+  não está no requirements.txt)
+- ThreadingHTTPServer é suficiente para o volume (consultas em memória)
+- Sugeriu estrutura: src/mercadofacil/ com stages/, common.py, cli.py, api.py
+
+=== O QUE APROVEITEI ===
+✓ Arquitetura CLI + dispatcher (facilita pytest de cada estágio)
+✓ common.py com write_csv, read_csv, write_json centralizadas
+✓ Conceito: "demonstrar paradigma" = código didático, não software instalado
+
+=== O QUE DESCARTEI E POR QUÊ ===
+✗ Sugestão de desenhar arquitetura no Excalidraw (web)
+  Motivo: Vou fazer o desenho como código Python (matplotlib) para versionar 
+  o fonte. Gera PNG + .py reproduzível.
+
+✗ Sugestão de usar FastAPI para a API
+  Motivo: FastAPI não está no requirements.txt fornecido. Container não tem 
+  rede para instalar. ThreadingHTTPServer é stdlib, funciona offline.
+
+✗ Sugestão de ProcessPoolExecutor com 10 workers no MapReduce
+  Motivo: 4 mappers + 2 reducers é mais didático (números pequenos facilitam 
+  debug e visualização das fases).
+
+=== COMO VALIDEI A RESPOSTA DA IA ===
+1. ThreadingHTTPServer para concorrência:
+   Fonte: https://docs.python.org/3.10/library/http.server.html#http.server.ThreadingHTTPServer
+   "Handles requests in separate threads"
+   
+   Testei concorrência antes de decidir:
+   ```python
+   # test_api_concurrent.py (escrevi para validar)
+   from concurrent.futures import ThreadPoolExecutor
+   import requests
+   
+   def call_api():
+       return requests.get("http://localhost:8000/health")
+   
+   with ThreadPoolExecutor(max_workers=20) as pool:
+       futures = [pool.submit(call_api) for _ in range(100)]
+       results = [f.result() for f in futures]
+   
+   assert all(r.status_code == 200 for r in results)
+   ```
+   100 requisições simultâneas, todas com 200 OK ✓
+
+2. MapReduce sem Hadoop:
+   Conferi requirements.txt fornecido: só pyspark, pytest, numpy, pandas, 
+   scikit-learn, pyarrow. Sem Hadoop, sem mrjob.
+   
+   Enunciado diz "o paradigma de processamento distribuído visto no tema de 
+   Hadoop e HDFS, com as etapas dele explícitas no código. A forma de 
+   implementar é decisão sua."
+   
+   → Implementar fases em Python atende o requisito ✓
+
+3. write_csv centralizado:
+   Testei formato manualmente:
+   ```python
+   write_csv("test.csv", ["word", "count"], [("hello", 10.5), ("world", 5.0)])
+   # Verificação manual do arquivo gerado:
+   # - Separador: vírgula ✓
+   # - Encoding: UTF-8 ✓
+   # - Line ending: \n ✓
+   # - Decimal: "10.50" (2 casas) ✓
+   ```
+
+=== O QUE FIZ ALÉM DA RESPOSTA ===
+Escrevi docs/planejamento.md manualmente seguindo as seções do enunciado:
+- Problema de negócio, objetivos mensuráveis
+- Dados e fontes (tabela com volumes amostra vs escala)
+- Ferramentas justificadas para cada estágio
+- Desenho de arquitetura (ainda vou implementar em Python)
+- Riscos (sessão Lab expira, SCP pode bloquear, CRLF no Windows)
+- Cronograma (5 dias estimados)
+
+Revisei linha por linha contra README.md: todas as seções obrigatórias 
+presentes ✓
+
+=== LIÇÃO ESPECÍFICA ===
+Aprendi que decisões de arquitetura (CLI vs bash, formato centralizado) 
+precisam ser tomadas no início porque afetam TODA a implementação. Mudar 
+depois de implementar 11 estágios seria retrabalho enorme.
+
+Também aprendi que "o que o enunciado permite" ≠ "o que a IA sugere". Preciso 
+sempre conferir contra requirements.txt e regras da prova antes de aceitar 
+qualquer sugestão.
+
+=== EVIDÊNCIA ===
+docs/ia/01_2026-12-06_planejamento_arquitetura.txt (este arquivo)

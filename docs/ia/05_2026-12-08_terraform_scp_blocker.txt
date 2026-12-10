@@ -1,0 +1,113 @@
+════════════════════════════════════════════════════════════════════════════════
+RELATÓRIO DE USO DE IA COMO TUTOR — Evidência 05
+════════════════════════════════════════════════════════════════════════════════
+Data: 08 de dezembro de 2026
+Etapa: Configuração da infraestrutura AWS com Terraform (infra/)
+Autor: Gabriel [RA a preencher]
+════════════════════════════════════════════════════════════════════════════════
+
+┌─ CONTEXTO ─────────────────────────────────────────────────────────────────┐
+│ Estava configurando a infraestrutura AWS usando Terraform. Ao executar     │
+│ terraform apply, o bucket S3 (aws_s3_bucket.raw) falhava repetidamente com│
+│ erro "operation denied by Service Control Policy". Já havia verificado IAM │
+│ permissions, region, e recursos similares funcionavam. Precisava entender  │
+│ se era limitação da conta educacional AWS Academy.                         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ PERGUNTA ENVIADA (literal) ───────────────────────────────────────────────┐
+│ "Terraform apply falha ao criar aws_s3_bucket com erro 'operation denied  │
+│ by Service Control Policy'. Outros recursos (IAM role, Glue database)      │
+│ criam normalmente. Estou em conta AWS Academy. O que causa isso e como     │
+│ contornar mantendo bucket S3 no código?"                                   │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ RESUMO DA RESPOSTA ───────────────────────────────────────────────────────┐
+│ A IA explicou que Service Control Policies (SCPs) são restrições no nível │
+│ da AWS Organizations que superam IAM permissions. Em contas Academy:       │
+│ • Algumas operações S3 são bloqueadas por SCP (create bucket comum)       │
+│ • Sugeriu usar data source para bucket pré-existente ao invés de criar    │
+│ • Alternativa: criar bucket manualmente no console e importar para state  │
+│ • SCPs não podem ser contornadas pelo usuário (controle institucional)    │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE USEI ───────────────────────────────────────────────────────────────┐
+│ ✓ Compreensão de que SCP supera IAM (hierarquia de permissões AWS)        │
+│ ✓ Estratégia de usar data source aws_s3_bucket ao invés de resource       │
+│ ✓ Criei bucket manualmente no console (mercadofacil-data-123456789)       │
+│ ✓ Referencio bucket existente no Terraform mantendo IaC para outros itens │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE REJEITEI (e por quê) ───────────────────────────────────────────────┐
+│ ✗ Sugestão de usar terraform import para o bucket criado manualmente      │
+│   Motivo técnico: import adicionaria o bucket ao state, mas se outro      │
+│   colega rodar terraform destroy, tentaria deletar o bucket (também        │
+│   bloqueado por SCP) e geraria erro. Data source é read-only e mais       │
+│   seguro para recursos que não controlamos o lifecycle completo.           │
+│                                                                             │
+│ ✗ Remover bucket do código Terraform completamente                         │
+│   Motivo: perderia rastreabilidade de qual bucket a infra usa. Com data   │
+│   source, mantenho referência explícita e posso usar o ID em outros       │
+│   recursos (aws_glue_crawler, etc.) mantendo declarativo.                 │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ COMO VALIDEI ─────────────────────────────────────────────────────────────┐
+│ [1] Fonte oficial consultada:                                              │
+│     • AWS Organizations SCPs documentation                                 │
+│       (docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_    │
+│        policies_scps.html)                                                 │
+│     • Terraform aws_s3_bucket data source docs                             │
+│       (registry.terraform.io/providers/hashicorp/aws/latest/docs/         │
+│        data-sources/s3_bucket)                                             │
+│                                                                             │
+│ [2] Teste empírico realizado:                                              │
+│     [Console AWS] → S3 → Create bucket "mercadofacil-data-123456789"      │
+│     → Success (criação manual permitida)                                   │
+│                                                                             │
+│     [infra/main.tf] Substituí:                                             │
+│     resource "aws_s3_bucket" "raw" { ... }                                 │
+│                                                                             │
+│     Por:                                                                   │
+│     data "aws_s3_bucket" "raw" {                                           │
+│       bucket = "mercadofacil-data-123456789"                               │
+│     }                                                                       │
+│                                                                             │
+│     $ terraform plan                                                       │
+│     → No errors, data source lê bucket existente                           │
+│                                                                             │
+│     $ terraform apply                                                      │
+│     → Success! Todos os recursos criados, bucket referenciado corretamente │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE FIZ ALÉM DO SUGERIDO ───────────────────────────────────────────────┐
+│ • Documentei no README.md (seção "Infraestrutura") que o bucket precisa   │
+│   ser criado manualmente antes do terraform apply devido a SCP             │
+│                                                                             │
+│ • Adicionei comentário no main.tf explicando por que uso data source ao   │
+│   invés de resource (para futuros mantenedores não tentarem "corrigir")   │
+│                                                                             │
+│ • Criei variável bucket_name em variables.tf para facilitar customização  │
+│   do nome sem editar main.tf diretamente                                   │
+│                                                                             │
+│ • Testei terraform plan/apply/destroy completo para garantir que destroy  │
+│   não tenta remover bucket (confirmado: data source não aparece no destroy│
+│   plan, apenas resources gerenciados)                                      │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ LIÇÃO ESPECÍFICA APRENDIDA ───────────────────────────────────────────────┐
+│ Em ambientes gerenciados (AWS Academy, corporativos), nem todas as         │
+│ operações são permitidas mesmo com IAM correto. Service Control Policies   │
+│ operam em nível superior (Organizations) e são invisíveis no IAM console.  │
+│                                                                             │
+│ A distinção entre resource (lifecycle gerenciado pelo Terraform) e data    │
+│ source (read-only, lifecycle externo) é fundamental para lidar com         │
+│ recursos que não podemos criar/destruir programaticamente.                 │
+│                                                                             │
+│ Esta situação me ensinou a adaptar IaC para restrições reais do ambiente  │
+│ ao invés de seguir dogmaticamente "tudo deve ser resource". A IA me       │
+│ orientou sobre SCPs mas EU decidi usar data source ao invés de import     │
+│ após analisar as implicações de terraform destroy.                         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+════════════════════════════════════════════════════════════════════════════════
+FIM DO RELATÓRIO 05
+════════════════════════════════════════════════════════════════════════════════

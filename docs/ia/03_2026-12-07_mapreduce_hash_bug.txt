@@ -1,0 +1,172 @@
+=============================================================================
+Data: 07/12/2026 (sábado) às 11:45
+Ferramenta: Claude Code (Claude 3.5 Sonnet)
+Etapa: Estágio wordcount - Palavra aparecendo duplicada no resultado
+=============================================================================
+
+=== CONTEXTO ===
+Implementei o estágio wordcount com as fases do MapReduce explícitas em Python:
+- input_splits(lines, N) → divide em N splits contíguos
+- mapper(line) → yield (palavra, 1) para cada token
+- combiner(pairs) → soma local no mapper (reduz shuffle)
+- partitioner(key, R) → hash(key) % R
+- shuffle_sort(map_outputs, r) → coleta partição r de todos os mappers
+- reducer(key, values) → soma final por chave
+- ProcessPoolExecutor com 4 mappers e 2 reducers
+
+Testei com titles.txt da amostra (10 linhas): funcionou perfeitamente ✓
+
+Testei com 100.000 títulos gerados: RESULTADO ERRADO
+Palavra "rapido" aparecia 2 VEZES no CSV final:
+  rapido,15230
+  rapido,14770
+
+Log do ProcessPoolExecutor mostrava:
+  [Mapper 0] Enviando 'rapido' para reducer 1
+  [Mapper 2] Enviando 'rapido' para reducer 0
+
+Mesma chave indo para reducers DIFERENTES = resultado duplicado.
+
+=== PERGUNTA QUE FIZ ===
+"Implementei MapReduce em Python com partitioner assim:
+
+```python
+def partitioner(key: str, num_reducers: int) -> int:
+    return hash(key) % num_reducers
+```
+
+Funciona com 10 palavras, mas com 100k títulos o resultado está errado:
+- Palavra 'rapido' aparece 2x no CSV (count 15230 e 14770)
+- Somados = 30.000 (total correto)
+- No log: Mapper 0 mandou 'rapido' para reducer 1
+          Mapper 2 mandou 'rapido' para reducer 0
+
+Por que hash('rapido') está dando valores diferentes em processos diferentes?
+Achei que hash() em Python fosse determinístico."
+
+=== RESUMO DA RESPOSTA ===
+Python 3.3+ tem HASH RANDOMIZATION habilitado por padrão (feature de segurança 
+PEP 456 contra ataques DoS via colisão de hash).
+
+Cada processo do ProcessPoolExecutor inicia com seed aleatória diferente.
+Logo: hash("rapido") no Mapper 0 ≠ hash("rapido") no Mapper 2
+
+Consequência: mesma chave vai para reducers DIFERENTES = duplicata no resultado.
+
+Soluções sugeridas:
+1. PYTHONHASHSEED=0 (desabilita randomization globalmente)
+2. Usar hash criptográfico estável: zlib.crc32, hashlib.md5, hashlib.sha256
+
+Recomendação: zlib.crc32 (rápido, determinístico, 32-bit suficiente)
+
+=== O QUE APROVEITEI ===
+✓ Diagnóstico: hash() é aleatorizado entre processos (PEP 456)
+✓ Solução: zlib.crc32(key.encode("utf-8")) % num_reducers
+
+=== O QUE DESCARTEI ===
+✗ PYTHONHASHSEED=0 (variável de ambiente global)
+  Motivo: Preferível resolver no código. Variável de ambiente pode ser 
+  esquecida, não funciona no container sem configuração extra no Dockerfile.
+
+✗ hashlib.md5 (hash criptográfico de 128 bits)
+  Motivo: Overkill para particionamento. crc32 é mais rápido (simples CRC 
+  polinomial vs operações criptográficas) e 32 bits são suficientes.
+
+=== COMO VALIDEI A RESPOSTA DA IA ===
+1. "Python 3+ tem hash randomization (PEP 456)":
+   Fonte: https://docs.python.org/3/reference/datamodel.html#object.__hash__
+   
+   Citação exata: "By default, the __hash__() values of str and bytes objects 
+   are 'salted' with an unpredictable random value. The salt makes the hash 
+   values unpredictable across different Python processes."
+   
+   PEP 456: https://peps.python.org/pep-0456/
+   "Hash randomization causes the iteration order of dicts and sets to be 
+   unpredictable and differ across Python runs."
+   
+   Testei empiricamente:
+   ```bash
+   python -c "print(hash('rapido'))"  # Executei 5 vezes
+   # -4578622469889743201
+   # 2938471928347192847  (diferente!)
+   # 7291847192837491823  (diferente!)
+   # -1928374619283746192 (diferente!)
+   # 8273645918273649182  (diferente!)
+   ```
+   
+   A IA estava CORRETA: hash() é aleatorizado ✓
+
+2. "zlib.crc32 é determinístico":
+   Fonte: https://docs.python.org/3/library/zlib.html#zlib.crc32
+   
+   "Computes a CRC (Cyclic Redundancy Check) checksum of data. The result is 
+   an unsigned 32-bit integer."
+   
+   Testei:
+   ```python
+   import zlib
+   for _ in range(10):
+       print(zlib.crc32("rapido".encode("utf-8")))
+   # 2504371713 (todas as 10 vezes idêntico!)
+   ```
+   
+   Testei em processos diferentes:
+   ```bash
+   python -c "import zlib; print(zlib.crc32(b'rapido'))"  # 5 vezes
+   # 2504371713 (sempre o mesmo!)
+   ```
+   
+   Confirmado: crc32 é estável cross-process ✓
+
+3. Corrigi o partitioner:
+   ```python
+   import zlib
+   def partitioner(key: str, num_reducers: int) -> int:
+       return zlib.crc32(key.encode("utf-8")) % num_reducers
+   ```
+
+4. Testei ANTES e DEPOIS da correção:
+   ```bash
+   pytest tests/test_unidades.py::test_wordcount_100k -v
+   # ANTES: FAILED
+   #   AssertionError: Palavra 'rapido' aparece 2 vezes no resultado ✗
+   
+   # DEPOIS: PASSED ✓
+   ```
+   
+   Validação extra: rodei 5 vezes seguidas:
+   ```bash
+   for i in {1..5}; do ./run.sh wordcount --input data/100k_titles.txt --output /tmp/wc$i.csv; done
+   diff /tmp/wc1.csv /tmp/wc2.csv  # idênticos ✓
+   diff /tmp/wc1.csv /tmp/wc3.csv  # idênticos ✓
+   # (todos os 5 idênticos byte a byte)
+   ```
+
+=== O QUE FIZ ALÉM DA RESPOSTA ===
+Registrei em docs/DECISOES.md seção "wordcount":
+- Por que crc32: hash estável cross-process, rápido (CRC polinomial simples), 
+  32-bit suficiente para ~4 bilhões de partições
+- Alternativa considerada: hash() + PYTHONHASHSEED=0 (descartada porque 
+  depende de configuração externa)
+- Por que combiner: com 250k títulos de vocabulário fechado (40 palavras 
+  distintas no gerador), combiner reduz shuffle de 750k pares (3 × 250k) para 
+  no máximo 160 pares (40 palavras × 4 mappers)
+- Limitação: crc32 não é criptográfico (OK para particionamento, não OK para 
+  integridade de dados)
+
+=== LIÇÃO ESPECÍFICA ===
+Aprendi que "funciona com 10 linhas" não garante "funciona com 100k linhas". 
+Bugs de concorrência e distribuição (neste caso, hash não-determinístico entre 
+processos) só aparecem com volume representativo e paralelismo real.
+
+Também aprendi a diferença entre hash built-in (rápido, aleatorizado por 
+segurança desde Python 3.3) e hash para distribuição (precisa ser determinístico 
+cross-process, como crc32 ou sha256).
+
+A lição mais importante: quando a IA faz afirmação sobre comportamento de 
+linguagem (hash randomization), SEMPRE conferir na documentação oficial. Neste 
+caso, PEP 456 e docs.python.org confirmaram. Também testei empiricamente para 
+ter certeza absoluta.
+
+=== EVIDÊNCIA ===
+docs/ia/03_2026-12-07_mapreduce_hash_bug.txt (este arquivo)

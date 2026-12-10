@@ -1,0 +1,118 @@
+════════════════════════════════════════════════════════════════════════════════
+RELATÓRIO DE USO DE IA COMO TUTOR — Evidência 07
+════════════════════════════════════════════════════════════════════════════════
+Data: 09 de dezembro de 2026
+Etapa: Debugging do Glue Job status (src/glue_etl_job.py)
+Autor: Gabriel [RA a preencher]
+════════════════════════════════════════════════════════════════════════════════
+
+┌─ CONTEXTO ─────────────────────────────────────────────────────────────────┐
+│ Após subir o Glue job para AWS, ele executava completamente (logs mostravam│
+│ todas as transformações, dados salvos no S3), mas o status final era       │
+│ "FAILED" ao invés de "SUCCEEDED". Isso bloqueava automação downstream que  │
+│ dependia do status. No código, eu terminava com sys.exit(0) achando que    │
+│ indicava sucesso (convenção Unix), mas algo estava errado.                 │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ PERGUNTA ENVIADA (literal) ───────────────────────────────────────────────┐
+│ "Meu Glue job processa tudo corretamente, dados aparecem no S3, mas status│
+│ fica FAILED. Termino o script com sys.exit(0). Logs não mostram exception.│
+│ O que faz Glue marcar job como failed se exit code é 0?"                   │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ RESUMO DA RESPOSTA ───────────────────────────────────────────────────────┐
+│ A IA explicou que AWS Glue tem comportamento específico para exit:         │
+│ • sys.exit(0) ainda lança SystemExit exception em Python                  │
+│ • Glue interpreta qualquer exception não tratada como FAILURE             │
+│ • A forma correta é simplesmente deixar o script terminar naturalmente    │
+│ • Ou usar job.commit() se usando GlueContext job bookmark                 │
+│ Sugeriu verificar se havia try/except capturando SystemExit inadvertidamente│
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE USEI ───────────────────────────────────────────────────────────────┐
+│ ✓ Entendimento de que sys.exit() lança SystemExit exception               │
+│ ✓ Remoção do sys.exit(0) do final do script                               │
+│ ✓ Permitir que script termine naturalmente após job.commit()              │
+│ ✓ Compreensão de que Glue exit status != Unix exit code conventions       │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE REJEITEI (e por quê) ───────────────────────────────────────────────┐
+│ ✗ Sugestão de capturar SystemExit no try/except principal                 │
+│   Motivo técnico: seria um anti-pattern. Se outro desenvolvedor adicionar  │
+│   sys.exit(1) para indicar erro real, o try/except suprimiria e o job     │
+│   reportaria SUCCEEDED incorretamente. A solução correta é não usar        │
+│   sys.exit() em Glue jobs, não tentar contornar seu efeito.               │
+│                                                                             │
+│ ✗ Adicionar sys.exit(0) dentro de try/except                              │
+│   Motivo: same as above. Estaria mascarando o problema ao invés de        │
+│   corrigi-lo. O ambiente Glue já sabe lidar com término natural de script.│
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ COMO VALIDEI ─────────────────────────────────────────────────────────────┐
+│ [1] Fonte oficial consultada:                                              │
+│     • AWS Glue Python Shell Jobs documentation                             │
+│       (docs.aws.amazon.com/glue/latest/dg/aws-glue-programming-python-    │
+│        calling.html)                                                       │
+│     • Python built-in exceptions: SystemExit                               │
+│       (docs.python.org/3/library/exceptions.html#SystemExit)               │
+│     Citação relevante da doc AWS:                                          │
+│     "If the job script ends normally, the job run is marked as SUCCEEDED.  │
+│      If an exception is raised and not caught, the job run is marked as    │
+│      FAILED."                                                               │
+│                                                                             │
+│ [2] Teste empírico realizado:                                              │
+│     Versão BEFORE (com sys.exit):                                          │
+│     ```                                                                    │
+│     job.commit()                                                           │
+│     logger.info("Job completed")                                           │
+│     sys.exit(0)                                                            │
+│     ```                                                                    │
+│     $ aws glue start-job-run --job-name mercadofacil-etl                   │
+│     → Status: FAILED ❌                                                    │
+│                                                                             │
+│     Versão AFTER (removido sys.exit):                                      │
+│     ```                                                                    │
+│     job.commit()                                                           │
+│     logger.info("Job completed successfully")                              │
+│     # Script ends naturally here                                           │
+│     ```                                                                    │
+│     $ aws glue start-job-run --job-name mercadofacil-etl                   │
+│     → Status: SUCCEEDED ✅                                                 │
+│                                                                             │
+│     Confirmado: simples remoção de sys.exit(0) resolveu o problema.        │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ O QUE FIZ ALÉM DO SUGERIDO ───────────────────────────────────────────────┐
+│ • Revisei TODOS os scripts Python do projeto procurando sys.exit()        │
+│   desnecessários em outros lugares (encontrei 2 em scripts auxiliares)    │
+│                                                                             │
+│ • Substituí sys.exit(1) por raise RuntimeError("mensagem") em pontos      │
+│   onde queria indicar falha (mais pythonic e funciona corretamente no Glue)│
+│                                                                             │
+│ • Documentei no README.md seção "Desenvolvimento" que Glue jobs não devem  │
+│   usar sys.exit() explicando por quê (para futuros mantenedores)          │
+│                                                                             │
+│ • Adicionei comentário no código onde job.commit() acontece:              │
+│   # Let script end naturally - DO NOT use sys.exit() in Glue jobs         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌─ LIÇÃO ESPECÍFICA APRENDIDA ───────────────────────────────────────────────┐
+│ Ambientes gerenciados (AWS Glue, Lambda, etc.) podem ter convenções        │
+│ diferentes de scripts Unix tradicionais. sys.exit(0) é apropriado para     │
+│ CLI scripts locais mas problemático em managed runtimes que monitoram      │
+│ exceptions.                                                                 │
+│                                                                             │
+│ SystemExit é tecnicamente uma exception em Python (herda BaseException)    │
+│ mesmo quando exit code é 0. Isso a torna indistinguível de erros reais    │
+│ para runtimes que apenas detectam "exception não capturada = falha".       │
+│                                                                             │
+│ A lição mais importante: SEMPRE consultar documentação específica da       │
+│ plataforma para idioms corretos. O que funciona localmente pode falhar em  │
+│ produção de formas não óbvias. A IA me apontou para a doc oficial AWS que │
+│ explicitamente diz "ends normally = SUCCEEDED", mas EU tive que realizar   │
+│ o teste empírico para confirmar que remover sys.exit resolvia o problema.  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+════════════════════════════════════════════════════════════════════════════════
+FIM DO RELATÓRIO 07
+════════════════════════════════════════════════════════════════════════════════
