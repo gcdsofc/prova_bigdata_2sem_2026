@@ -1,0 +1,3 @@
+# Copie para terraform.tfvars (NAO versionado) e preencha com os dados do SEU Lab.
+lab_role_arn = "arn:aws:iam::123456789012:role/LabRole"
+bucket_name  = "mercadofacil-<seu-ra>-lake"
