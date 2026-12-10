@@ -1,0 +1,6 @@
+[2026-12-09 16:45:39 UTC] aws sts get-caller-identity
+{
+    "UserId": "AROA5FTZCB6QNKJR4ON6I:user5368003=Gabriel_Carneiro_da_Silva",
+    "Account": "********8096",
+    "Arn": "arn:aws:sts::********8096:assumed-role/voclabs/user5368003=Gabriel_Carneiro_da_Silva"
+}

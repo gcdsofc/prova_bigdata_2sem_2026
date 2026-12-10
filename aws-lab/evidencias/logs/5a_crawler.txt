@@ -1,0 +1,2 @@
+[2026-12-09 16:52:57 UTC] crawler mercadofacil-gold-crawler iniciado
+[2026-12-09 16:53:49 UTC] estado: STOPPING

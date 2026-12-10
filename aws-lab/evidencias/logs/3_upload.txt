@@ -1,0 +1,12 @@
+[2026-12-09 16:45:48 UTC] upload raw -> s3://mercadofacil-lake-4ryp1e/raw/<base>/ (arquivos sem alteracao, uma pasta por base)
+[2026-12-09 16:46:33 UTC] aws s3 ls s3://mercadofacil-lake-4ryp1e/raw/ --recursive --human-readable --summarize
+2026-12-09 13:45:54  124.0 MiB raw/events/events.jsonl
+2026-12-09 13:46:04   14.4 MiB raw/events_parquet/events.parquet
+2026-12-09 13:46:11    9.1 MiB raw/features/features.parquet
+2026-12-09 13:46:16    6.7 MiB raw/products/products.json
+2026-12-09 13:46:24  622.9 KiB raw/products_parquet/products.parquet
+2026-12-09 13:46:27   28.5 MiB raw/reviews/reviews.jsonl
+2026-12-09 13:46:33 1021.9 KiB raw/titles/titles.txt
+
+Total Objects: 7
+   Total Size: 184.4 MiB
