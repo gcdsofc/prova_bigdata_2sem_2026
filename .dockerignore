@@ -1,0 +1,8 @@
+.git
+**/__pycache__
+**/.pytest_cache
+aws-lab/data
+aws-lab/infra/.terraform
+**/*.tfstate*
+**/*.tfvars
+out
